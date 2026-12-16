@@ -54,10 +54,18 @@ def c_duck_res_get_str(res: Int64, col: Int, row: Int64): String = c_raw_duck_re
 def c_duck_res_copy_f64(res: Int64, col: Int, dst: Ptr, maxRows: Int64): Int64 = c_raw_duck_res_copy_f64(res, intToI32(col), dst, maxRows)
 def c_duck_res_copy_i64(res: Int64, col: Int, dst: Ptr, maxRows: Int64): Int64 = c_raw_duck_res_copy_i64(res, intToI32(col), dst, maxRows)
 
+/// Thread-safe (`Send`) DuckDB database handle. Share across threads/Fibers and open one `Connection` per thread.
 pub data Database { Database(Int64) }
+/// Single-threaded (`!Send`) DuckDB connection handle (DuckDB connections are not thread-safe).
 pub data Connection { Connection(Int64) }
+/// Single-threaded (`!Send`) materialized DuckDB query result handle (freed deterministically by `closeResult`).
 pub data QueryResult { QueryResult(Int64) }
+/// Single-threaded (`!Send`) DuckDB prepared statement handle (mutates bound parameters on its owning connection).
 pub data PreparedStmt { PreparedStmt(Int64) }
+
+instance !Send Connection
+instance !Send QueryResult
+instance !Send PreparedStmt
 
 pub data ColKind {
     ColBool,

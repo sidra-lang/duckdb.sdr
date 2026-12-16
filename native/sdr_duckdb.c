@@ -33,6 +33,8 @@ typedef struct {
 
 static pthread_mutex_t g_duck_mu = PTHREAD_MUTEX_INITIALIZER;
 static duckdb_database g_dbs[SDR_DUCK_MAX_SLOTS];
+static uint32_t g_db_refs[SDR_DUCK_MAX_SLOTS];
+static uint8_t g_db_closing[SDR_DUCK_MAX_SLOTS];
 static duckdb_connection g_conns[SDR_DUCK_MAX_SLOTS];
 static duckdb_prepared_statement g_stmts[SDR_DUCK_MAX_SLOTS];
 static sdr_duck_res_t *g_res[SDR_DUCK_MAX_SLOTS];
@@ -56,8 +58,10 @@ static int64_t alloc_db_slot(duckdb_database db)
 {
     pthread_mutex_lock(&g_duck_mu);
     for (int i = 1; i < SDR_DUCK_MAX_SLOTS; i++) {
-        if (g_dbs[i] == NULL) {
+        if (g_dbs[i] == NULL && g_db_refs[i] == 0 && !g_db_closing[i]) {
             g_dbs[i] = db;
+            g_db_refs[i] = 0;
+            g_db_closing[i] = 0;
             pthread_mutex_unlock(&g_duck_mu);
             return (int64_t)i;
         }
@@ -381,9 +385,19 @@ int32_t sdr_duck_close(int64_t db_h)
     if (db_h <= 0 || db_h >= SDR_DUCK_MAX_SLOTS) return 0;
     pthread_mutex_lock(&g_duck_mu);
     duckdb_database db = g_dbs[db_h];
+    if (db == NULL || g_db_closing[db_h]) {
+        pthread_mutex_unlock(&g_duck_mu);
+        return 0;
+    }
+    if (g_db_refs[db_h] > 0) {
+        g_db_closing[db_h] = 1;
+        pthread_mutex_unlock(&g_duck_mu);
+        return 0;
+    }
     g_dbs[db_h] = NULL;
+    g_db_closing[db_h] = 0;
     pthread_mutex_unlock(&g_duck_mu);
-    if (db != NULL) duckdb_close(&db);
+    duckdb_close(&db);
     return 0;
 }
 
@@ -394,14 +408,30 @@ int64_t sdr_duck_connect(int64_t db_h)
         return -1;
     }
     pthread_mutex_lock(&g_duck_mu);
-    duckdb_database db = g_dbs[db_h];
-    pthread_mutex_unlock(&g_duck_mu);
+    duckdb_database db = g_db_closing[db_h] ? NULL : g_dbs[db_h];
     if (db == NULL) {
+        pthread_mutex_unlock(&g_duck_mu);
         sdr_duck_set_err("DuckDB database is closed");
         return -1;
     }
+    g_db_refs[db_h]++;
+    pthread_mutex_unlock(&g_duck_mu);
+
     duckdb_connection conn = NULL;
-    if (duckdb_connect(db, &conn) == DuckDBError) {
+    duckdb_state st = duckdb_connect(db, &conn);
+
+    duckdb_database deferred_close = NULL;
+    pthread_mutex_lock(&g_duck_mu);
+    g_db_refs[db_h]--;
+    if (g_db_closing[db_h] && g_db_refs[db_h] == 0) {
+        deferred_close = g_dbs[db_h];
+        g_dbs[db_h] = NULL;
+        g_db_closing[db_h] = 0;
+    }
+    pthread_mutex_unlock(&g_duck_mu);
+    if (deferred_close != NULL) duckdb_close(&deferred_close);
+
+    if (st == DuckDBError) {
         sdr_duck_set_err("duckdb_connect failed");
         return -1;
     }

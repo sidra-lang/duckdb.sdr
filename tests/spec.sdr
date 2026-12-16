@@ -1,6 +1,7 @@
 // Verification suite for `sidra-duckdb` (`tests/spec.sdr`).
 
 use std.result.{Result, Ok, Err}
+use std.conc.{spawn, await}
 use std.buf.{bufNew, bufPushStr, bufToString}
 use std.str.{intToStr, i64ToStr, floatToStr}
 use sys.fs.removeFile
@@ -8,6 +9,7 @@ use sys.io.eprintLn
 use sys.proc.exit
 
 use duckdb.duckdb.{
+    Database,
     ColBool, ColInt64, ColFloat, ColString,
     checkedColRows64,
     openMemory, closeDb, connect, disconnect,
@@ -212,6 +214,27 @@ def testContractsRegression(): Result Void String = {
     Ok(())
 }
 
+def testConcurrentDatabaseConnections(): Result Void String = {
+    let db = openMemory()?;
+    let setupConn = connect(db)?;
+    exec(setupConn, "CREATE TABLE nums (v BIGINT); INSERT INTO nums VALUES (10), (20), (30)")?;
+    disconnect(setupConn);
+
+    // `Database` is `Send` (safe to share across threads to open per-thread `!Send` connections).
+    let runSum = (bias: Int) -> {
+        let c = connect(db)?;
+        let s = queryScalarInt64(c, "SELECT SUM(v) FROM nums")?;
+        disconnect(c);
+        Ok(s + bias)
+    };
+    let t1 = spawn(() -> runSum(1));
+    let t2 = spawn(() -> runSum(2));
+    let r1 = await(t1)?;
+    let r2 = await(t2)?;
+    closeDb(db);
+    assertTrue("concurrent Database connect/query sums", r1 == 61 && r2 == 62)
+}
+
 def main(): Void = {
     printLn("Running sidra-duckdb test suite...");
     match testContractsRegression() {
@@ -219,6 +242,10 @@ def main(): Void = {
         Ok(_) -> (),
     };
     match testSqlAndPrepared() {
+        Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
+        Ok(_) -> (),
+    };
+    match testConcurrentDatabaseConnections() {
         Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
         Ok(_) -> printLn("sidra-duckdb: all tests passed!"),
     }
