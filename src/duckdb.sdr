@@ -69,379 +69,379 @@ instance !Send QueryResult
 instance !Send PreparedStmt
 
 pub data ColKind {
-    ColBool,
-    ColInt64,
-    ColFloat,
-    ColString,
+  ColBool,
+  ColInt64,
+  ColFloat,
+  ColString,
 }
 
 verified def copyCString(s: String): String
-    ensures r -> strLen(s) == 0 ==> strLen(r) == 0
+  ensures r -> strLen(s) == 0 ==> strLen(r) == 0
 = {
-    let n = strLen(s);
-    if (n == 0) ""
-    else {
-        let b = bufNew();
-        bufPushStr(b, s);
-        bufToString(b)
-    }
+  let n = strLen(s);
+  if (n == 0) ""
+  else {
+    let b = bufNew();
+    bufPushStr(b, s);
+    bufToString(b)
+  }
 }
 
 verified def selectDuckErrMsg(err: String, fallback: String): String
-    ensures r -> (strLen(err) <= 0 ==> strLen(r) == strLen(fallback))
+  ensures r -> (strLen(err) <= 0 ==> strLen(r) == strLen(fallback))
 = if (strLen(err) > 0) copyCString(err) else fallback
 
 verified def mapDuckColKind(k: Int): ColKind
-    ensures r -> match r {
-        ColBool -> k == 1,
-        ColInt64 -> k == 2,
-        ColFloat -> k == 3,
-        ColString -> k != 1 && k != 2 && k != 3,
-    }
+  ensures r -> match r {
+    ColBool -> k == 1,
+    ColInt64 -> k == 2,
+    ColFloat -> k == 3,
+    ColString -> k != 1 && k != 2 && k != 3,
+  }
 = if (k == 1) ColBool
   else if (k == 2) ColInt64
   else if (k == 3) ColFloat
   else ColString
 
 pub verified def checkedColRows64(n64: Int64): Result Int String
-    ensures r -> match r {
-        Ok(v) -> v >= 0
-            && (n64 <= intToI64(0) ==> v == 0)
-            && (n64 > intToI64(0) ==> (n64 <= intToI64(2147483647) && intToI64(v) == n64)),
-        Err(_) -> n64 > intToI64(2147483647),
-    }
+  ensures r -> match r {
+    Ok(v) -> v >= 0
+      && (n64 <= intToI64(0) ==> v == 0)
+      && (n64 > intToI64(0) ==> (n64 <= intToI64(2147483647) && intToI64(v) == n64)),
+    Err(_) -> n64 > intToI64(2147483647),
+  }
 = if (n64 <= intToI64(0)) Ok(0)
   else if (n64 > intToI64(2147483647)) Err("duckdb: column row count exceeds Int.MAX")
   else Ok(i64ToInt(n64))
 
 verified def bulkCopyCap(n: Int): Int
-    requires n >= 0
-    ensures r -> 0 <= r && r <= 268435455 && r <= n
+  requires n >= 0
+  ensures r -> 0 <= r && r <= 268435455 && r <= n
 = if (n <= 268435455) n else 268435455
 
 verified def clampCopyCount(copied: Int, capacity: Int): Int
-    requires capacity >= 0
-    ensures r -> 0 <= r && r <= capacity
-        && ((0 <= copied && copied <= capacity) ==> r == copied)
-= if (copied < 0) 0 else if (copied > capacity) capacity else copied
+  requires capacity >= 0
+  ensures r -> 0 <= r && r <= capacity
+  && ((0 <= copied && copied <= capacity) ==> r == copied)
+  = if (copied < 0) 0 else if (copied > capacity) capacity else copied
 
 verified def isEmptyScalarResult(rows: Int64, cols: Int): Bool
-    ensures r -> r <==> (rows == intToI64(0) || cols == 0)
+  ensures r -> r <==> (rows == intToI64(0) || cols == 0)
 = rows == intToI64(0) || cols == 0
 
 def lastDuckErr(fallback: String): String = {
-    let e = c_duck_last_error();
-    selectDuckErrMsg(e, fallback)
+  let e = c_duck_last_error();
+  selectDuckErrMsg(e, fallback)
 }
 
 pub def openMemory(): Result Database String = openFile(":memory:")
 
 pub def openFile(path: String): Result Database String = {
-    let h = c_duck_open(path);
-    if (h < intToI64(0)) Err(lastDuckErr("failed to open DuckDB: " + path))
-    else Ok(Database(h))
+  let h = c_duck_open(path);
+  if (h < intToI64(0)) Err(lastDuckErr("failed to open DuckDB: " + path))
+  else Ok(Database(h))
 }
 
 pub def closeDb(db: Database): Void = match db {
-    Database(h) -> { let _ = c_duck_close(h); () },
+  Database(h) -> { let _ = c_duck_close(h); () },
 }
 
 pub def connect(db: Database): Result Connection String = match db {
-    Database(h) -> {
-        let ch = c_duck_connect(h);
-        if (ch < intToI64(0)) Err(lastDuckErr("failed to connect to DuckDB"))
-        else Ok(Connection(ch))
-    },
+  Database(h) -> {
+    let ch = c_duck_connect(h);
+    if (ch < intToI64(0)) Err(lastDuckErr("failed to connect to DuckDB"))
+    else Ok(Connection(ch))
+  },
 }
 
 pub def disconnect(conn: Connection): Void = match conn {
-    Connection(h) -> { let _ = c_duck_disconnect(h); () },
+  Connection(h) -> { let _ = c_duck_disconnect(h); () },
 }
 
 pub def query(conn: Connection, sql: String): Result QueryResult String = match conn {
-    Connection(h) -> {
-        let rh = c_duck_query(h, sql);
-        if (rh < intToI64(0)) Err(lastDuckErr("DuckDB query failed"))
-        else Ok(QueryResult(rh))
-    },
+  Connection(h) -> {
+    let rh = c_duck_query(h, sql);
+    if (rh < intToI64(0)) Err(lastDuckErr("DuckDB query failed"))
+    else Ok(QueryResult(rh))
+  },
 }
 
 pub def exec(conn: Connection, sql: String): Result Void String = {
-    let r = query(conn, sql)?;
-    closeResult(r);
-    Ok(())
+  let r = query(conn, sql)?;
+  closeResult(r);
+  Ok(())
 }
 
 pub def prepare(conn: Connection, sql: String): Result PreparedStmt String = match conn {
-    Connection(h) -> {
-        let sh = c_duck_prepare(h, sql);
-        if (sh < intToI64(0)) Err(lastDuckErr("DuckDB prepare failed"))
-        else Ok(PreparedStmt(sh))
-    },
+  Connection(h) -> {
+    let sh = c_duck_prepare(h, sql);
+    if (sh < intToI64(0)) Err(lastDuckErr("DuckDB prepare failed"))
+    else Ok(PreparedStmt(sh))
+  },
 }
 
 pub def bindInt64(stmt: PreparedStmt, idx: Int, val: Int64): Result Void String = match stmt {
-    PreparedStmt(h) ->
-        if (c_duck_bind_i64(h, idx, val) == 0) Ok(())
-        else Err("DuckDB bindInt64 failed"),
+  PreparedStmt(h) ->
+    if (c_duck_bind_i64(h, idx, val) == 0) Ok(())
+    else Err("DuckDB bindInt64 failed"),
 }
 
 pub def bindFloat(stmt: PreparedStmt, idx: Int, val: Float): Result Void String = match stmt {
-    PreparedStmt(h) ->
-        if (c_duck_bind_f64(h, idx, val) == 0) Ok(())
-        else Err("DuckDB bindFloat failed"),
+  PreparedStmt(h) ->
+    if (c_duck_bind_f64(h, idx, val) == 0) Ok(())
+    else Err("DuckDB bindFloat failed"),
 }
 
 pub def bindStr(stmt: PreparedStmt, idx: Int, val: String): Result Void String = match stmt {
-    PreparedStmt(h) ->
-        if (c_duck_bind_str(h, idx, val) == 0) Ok(())
-        else Err("DuckDB bindStr failed"),
+  PreparedStmt(h) ->
+    if (c_duck_bind_str(h, idx, val) == 0) Ok(())
+    else Err("DuckDB bindStr failed"),
 }
 
 pub def bindBool(stmt: PreparedStmt, idx: Int, val: Bool): Result Void String = match stmt {
-    PreparedStmt(h) ->
-        if (c_duck_bind_bool(h, idx, if (val) 1 else 0) == 0) Ok(())
-        else Err("DuckDB bindBool failed"),
+  PreparedStmt(h) ->
+    if (c_duck_bind_bool(h, idx, if (val) 1 else 0) == 0) Ok(())
+    else Err("DuckDB bindBool failed"),
 }
 
 pub def bindNull(stmt: PreparedStmt, idx: Int): Result Void String = match stmt {
-    PreparedStmt(h) ->
-        if (c_duck_bind_null(h, idx) == 0) Ok(())
-        else Err("DuckDB bindNull failed"),
+  PreparedStmt(h) ->
+    if (c_duck_bind_null(h, idx) == 0) Ok(())
+    else Err("DuckDB bindNull failed"),
 }
 
 pub def execPrepared(stmt: PreparedStmt): Result QueryResult String = match stmt {
-    PreparedStmt(h) -> {
-        let rh = c_duck_exec_prepared(h);
-        if (rh < intToI64(0)) Err(lastDuckErr("DuckDB execPrepared failed"))
-        else Ok(QueryResult(rh))
-    },
+  PreparedStmt(h) -> {
+    let rh = c_duck_exec_prepared(h);
+    if (rh < intToI64(0)) Err(lastDuckErr("DuckDB execPrepared failed"))
+    else Ok(QueryResult(rh))
+  },
 }
 
 pub def closeStmt(stmt: PreparedStmt): Void = match stmt {
-    PreparedStmt(h) -> { let _ = c_duck_destroy_prepare(h); () },
+  PreparedStmt(h) -> { let _ = c_duck_destroy_prepare(h); () },
 }
 
 pub def closeResult(res: QueryResult): Void = match res {
-    QueryResult(h) -> { let _ = c_duck_res_close(h); () },
+  QueryResult(h) -> { let _ = c_duck_res_close(h); () },
 }
 
 pub def resRowCount(res: QueryResult): Int64 = match res {
-    QueryResult(h) -> c_duck_res_row_count(h),
+  QueryResult(h) -> c_duck_res_row_count(h),
 }
 
 pub def resColCount(res: QueryResult): Int = match res {
-    QueryResult(h) -> c_duck_res_col_count(h),
+  QueryResult(h) -> c_duck_res_col_count(h),
 }
 
 pub def resColName(res: QueryResult, col: Int): String = match res {
-    QueryResult(h) -> copyCString(c_duck_res_col_name(h, col)),
+  QueryResult(h) -> copyCString(c_duck_res_col_name(h, col)),
 }
 
 pub def resColKind(res: QueryResult, col: Int): ColKind = match res {
-    QueryResult(h) -> mapDuckColKind(c_duck_res_col_kind(h, col)),
+  QueryResult(h) -> mapDuckColKind(c_duck_res_col_kind(h, col)),
 }
 
 pub def resIsNull(res: QueryResult, col: Int, row: Int64): Bool = match res {
-    QueryResult(h) -> c_duck_res_is_null(h, col, row) != 0,
+  QueryResult(h) -> c_duck_res_is_null(h, col, row) != 0,
 }
 
 pub def resGetBool(res: QueryResult, col: Int, row: Int64): Bool = match res {
-    QueryResult(h) -> c_duck_res_get_i64(h, col, row) != intToI64(0),
+  QueryResult(h) -> c_duck_res_get_i64(h, col, row) != intToI64(0),
 }
 
 pub def resGetInt64(res: QueryResult, col: Int, row: Int64): Int64 = match res {
-    QueryResult(h) -> c_duck_res_get_i64(h, col, row),
+  QueryResult(h) -> c_duck_res_get_i64(h, col, row),
 }
 
 pub def resGetFloat(res: QueryResult, col: Int, row: Int64): Float = match res {
-    QueryResult(h) -> c_duck_res_get_f64(h, col, row),
+  QueryResult(h) -> c_duck_res_get_f64(h, col, row),
 }
 
 pub def resGetStr(res: QueryResult, col: Int, row: Int64): String = match res {
-    QueryResult(h) -> copyCString(c_duck_res_get_str(h, col, row)),
+  QueryResult(h) -> copyCString(c_duck_res_get_str(h, col, row)),
 }
 
 pub def resColCopyF64Ptr(res: QueryResult, col: Int, dst: local Ptr, maxRows: Int64): Int64 = match res {
-    QueryResult(h) -> c_duck_res_copy_f64(h, col, dst, maxRows),
+  QueryResult(h) -> c_duck_res_copy_f64(h, col, dst, maxRows),
 }
 
 pub def resColCopyI64Ptr(res: QueryResult, col: Int, dst: local Ptr, maxRows: Int64): Int64 = match res {
-    QueryResult(h) -> c_duck_res_copy_i64(h, col, dst, maxRows),
+  QueryResult(h) -> c_duck_res_copy_i64(h, col, dst, maxRows),
 }
 
 def resolveColRowCount(res: QueryResult): Int = match checkedColRows64(resRowCount(res)) {
-    Ok(v) -> v,
-    Err(msg) -> { eprintLn(msg); c_duck_exit(1); 0 },
+  Ok(v) -> v,
+  Err(msg) -> { eprintLn(msg); c_duck_exit(1); 0 },
 }
 
 pub def resColToFloatArray(res: QueryResult, col: Int): MutArray Float = {
-    let rawN = resolveColRowCount(res);
-    let n = if (rawN >= 0) rawN else 0;
-    let arr = arrayNew(n, 0.0);
-    if (n > 0 && 0 <= col && col < resColCount(res)) {
-        let bulk = bulkCopyCap(n);
-        let copied = sys.ffi.withBytes(bulk * 8, (buf) -> {
-            let rawCopied = i64ToInt(resColCopyF64Ptr(res, col, buf, intToI64(bulk)));
-            let c = clampCopyCount(rawCopied, bulk);
-            let i = cellNew(0);
-            while (cellGet(i) < c)
-                invariant 0 <= cellGet(i) && cellGet(i) <= c
-                invariant c <= n
-                invariant arrayLen(arr) == n
-            {
-                let idx = cellGet(i);
-                arraySet(arr, idx, ptrReadF64Le(buf, idx * 8));
-                cellSet(i, idx + 1)
-            };
-            c
-        });
-        if (n > bulk && copied == bulk) {
-            let rem = cellNew(bulk);
-            while (cellGet(rem) < n)
-                invariant bulk <= cellGet(rem) && cellGet(rem) <= n
-                invariant arrayLen(arr) == n
-            {
-                let idx = cellGet(rem);
-                arraySet(arr, idx, resGetFloat(res, col, intToI64(idx)));
-                cellSet(rem, idx + 1)
-            }
-        } else ()
-    } else ();
-    arr
+  let rawN = resolveColRowCount(res);
+  let n = if (rawN >= 0) rawN else 0;
+  let arr = arrayNew(n, 0.0);
+  if (n > 0 && 0 <= col && col < resColCount(res)) {
+    let bulk = bulkCopyCap(n);
+    let copied = sys.ffi.withBytes(bulk * 8, (buf) -> {
+      let rawCopied = i64ToInt(resColCopyF64Ptr(res, col, buf, intToI64(bulk)));
+      let c = clampCopyCount(rawCopied, bulk);
+      let i = cellNew(0);
+      while (cellGet(i) < c)
+        invariant 0 <= cellGet(i) && cellGet(i) <= c
+        invariant c <= n
+        invariant arrayLen(arr) == n
+      {
+        let idx = cellGet(i);
+        arraySet(arr, idx, ptrReadF64Le(buf, idx * 8));
+        cellSet(i, idx + 1)
+      };
+      c
+    });
+    if (n > bulk && copied == bulk) {
+      let rem = cellNew(bulk);
+      while (cellGet(rem) < n)
+        invariant bulk <= cellGet(rem) && cellGet(rem) <= n
+        invariant arrayLen(arr) == n
+      {
+        let idx = cellGet(rem);
+        arraySet(arr, idx, resGetFloat(res, col, intToI64(idx)));
+        cellSet(rem, idx + 1)
+      }
+    } else ()
+  } else ();
+  arr
 }
 
 pub def resColToInt64Array(res: QueryResult, col: Int): MutArray Int64 = {
-    let rawN = resolveColRowCount(res);
-    let n = if (rawN >= 0) rawN else 0;
-    let arr = arrayNew(n, intToI64(0));
-    if (n > 0 && 0 <= col && col < resColCount(res)) {
-        let bulk = bulkCopyCap(n);
-        let copied = sys.ffi.withBytes(bulk * 8, (buf) -> {
-            let rawCopied = i64ToInt(resColCopyI64Ptr(res, col, buf, intToI64(bulk)));
-            let c = clampCopyCount(rawCopied, bulk);
-            let i = cellNew(0);
-            while (cellGet(i) < c)
-                invariant 0 <= cellGet(i) && cellGet(i) <= c
-                invariant c <= n
-                invariant arrayLen(arr) == n
-            {
-                let idx = cellGet(i);
-                arraySet(arr, idx, ptrReadI64Le(buf, idx * 8));
-                cellSet(i, idx + 1)
-            };
-            c
-        });
-        if (n > bulk && copied == bulk) {
-            let rem = cellNew(bulk);
-            while (cellGet(rem) < n)
-                invariant bulk <= cellGet(rem) && cellGet(rem) <= n
-                invariant arrayLen(arr) == n
-            {
-                let idx = cellGet(rem);
-                arraySet(arr, idx, resGetInt64(res, col, intToI64(idx)));
-                cellSet(rem, idx + 1)
-            }
-        } else ()
-    } else ();
-    arr
+  let rawN = resolveColRowCount(res);
+  let n = if (rawN >= 0) rawN else 0;
+  let arr = arrayNew(n, intToI64(0));
+  if (n > 0 && 0 <= col && col < resColCount(res)) {
+    let bulk = bulkCopyCap(n);
+    let copied = sys.ffi.withBytes(bulk * 8, (buf) -> {
+      let rawCopied = i64ToInt(resColCopyI64Ptr(res, col, buf, intToI64(bulk)));
+      let c = clampCopyCount(rawCopied, bulk);
+      let i = cellNew(0);
+      while (cellGet(i) < c)
+        invariant 0 <= cellGet(i) && cellGet(i) <= c
+        invariant c <= n
+        invariant arrayLen(arr) == n
+      {
+        let idx = cellGet(i);
+        arraySet(arr, idx, ptrReadI64Le(buf, idx * 8));
+        cellSet(i, idx + 1)
+      };
+      c
+    });
+    if (n > bulk && copied == bulk) {
+      let rem = cellNew(bulk);
+      while (cellGet(rem) < n)
+        invariant bulk <= cellGet(rem) && cellGet(rem) <= n
+        invariant arrayLen(arr) == n
+      {
+        let idx = cellGet(rem);
+        arraySet(arr, idx, resGetInt64(res, col, intToI64(idx)));
+        cellSet(rem, idx + 1)
+      }
+    } else ()
+  } else ();
+  arr
 }
 
 pub def resColToStrArray(res: QueryResult, col: Int): MutArray String = {
-    let rawN = resolveColRowCount(res);
-    let n = if (rawN >= 0) rawN else 0;
-    let arr = arrayNew(n, "");
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n
-        invariant arrayLen(arr) == n
-    {
-        let idx = cellGet(i);
-        arraySet(arr, idx, resGetStr(res, col, intToI64(idx)));
-        cellSet(i, idx + 1)
-    };
-    arr
+  let rawN = resolveColRowCount(res);
+  let n = if (rawN >= 0) rawN else 0;
+  let arr = arrayNew(n, "");
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n
+    invariant arrayLen(arr) == n
+  {
+    let idx = cellGet(i);
+    arraySet(arr, idx, resGetStr(res, col, intToI64(idx)));
+    cellSet(i, idx + 1)
+  };
+  arr
 }
 
 pub def queryScalarInt64(conn: Connection, sql: String): Result Int64 String = {
-    let r = query(conn, sql)?;
-    if (isEmptyScalarResult(resRowCount(r), resColCount(r))) {
-        closeResult(r);
-        Err("queryScalarInt64 returned empty result")
-    } else {
-        let v = resGetInt64(r, 0, intToI64(0));
-        closeResult(r);
-        Ok(v)
-    }
+  let r = query(conn, sql)?;
+  if (isEmptyScalarResult(resRowCount(r), resColCount(r))) {
+    closeResult(r);
+    Err("queryScalarInt64 returned empty result")
+  } else {
+    let v = resGetInt64(r, 0, intToI64(0));
+    closeResult(r);
+    Ok(v)
+  }
 }
 
 pub def queryScalarFloat(conn: Connection, sql: String): Result Float String = {
-    let r = query(conn, sql)?;
-    if (isEmptyScalarResult(resRowCount(r), resColCount(r))) {
-        closeResult(r);
-        Err("queryScalarFloat returned empty result")
-    } else {
-        let v = resGetFloat(r, 0, intToI64(0));
-        closeResult(r);
-        Ok(v)
-    }
+  let r = query(conn, sql)?;
+  if (isEmptyScalarResult(resRowCount(r), resColCount(r))) {
+    closeResult(r);
+    Err("queryScalarFloat returned empty result")
+  } else {
+    let v = resGetFloat(r, 0, intToI64(0));
+    closeResult(r);
+    Ok(v)
+  }
 }
 
 pub def queryScalarStr(conn: Connection, sql: String): Result String String = {
-    let r = query(conn, sql)?;
-    if (isEmptyScalarResult(resRowCount(r), resColCount(r))) {
-        closeResult(r);
-        Err("queryScalarStr returned empty result")
-    } else {
-        let v = resGetStr(r, 0, intToI64(0));
-        closeResult(r);
-        Ok(v)
-    }
+  let r = query(conn, sql)?;
+  if (isEmptyScalarResult(resRowCount(r), resColCount(r))) {
+    closeResult(r);
+    Err("queryScalarStr returned empty result")
+  } else {
+    let v = resGetStr(r, 0, intToI64(0));
+    closeResult(r);
+    Ok(v)
+  }
 }
 
 verified def sqlQuoteLiteral(s: String): String
-    ensures r -> strLen(r) >= 2
+  ensures r -> strLen(r) >= 2
 = {
-    let out = bufNew();
-    bufPushByte(out, 39);
-    let n = strLen(s);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n
-        decreases n - cellGet(i)
-    {
-        let idx = cellGet(i);
-        let b = strByteAt(s, idx);
-        if (b == 39) {
-            bufPushByte(out, 39);
-            bufPushByte(out, 39)
-        } else {
-            bufPushByte(out, b)
-        };
-        cellSet(i, idx + 1)
+  let out = bufNew();
+  bufPushByte(out, 39);
+  let n = strLen(s);
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n
+    decreases n - cellGet(i)
+  {
+    let idx = cellGet(i);
+    let b = strByteAt(s, idx);
+    if (b == 39) {
+      bufPushByte(out, 39);
+      bufPushByte(out, 39)
+    } else {
+      bufPushByte(out, b)
     };
-    bufPushByte(out, 39);
-    let res = bufToString(out);
-    if (strLen(res) >= 2) res else "''"
+    cellSet(i, idx + 1)
+  };
+  bufPushByte(out, 39);
+  let res = bufToString(out);
+  if (strLen(res) >= 2) res else "''"
 }
 
 verified def readParquetSql(path: String): String
-    ensures r -> strLen(r) >= 0
+  ensures r -> strLen(r) >= 0
 = strConcat("SELECT * FROM read_parquet(", strConcat(sqlQuoteLiteral(path), ")"))
 
 verified def readCsvSql(path: String): String
-    ensures r -> strLen(r) >= 0
+  ensures r -> strLen(r) >= 0
 = strConcat("SELECT * FROM read_csv_auto(", strConcat(sqlQuoteLiteral(path), ")"))
 
 verified def writeParquetSql(selectSql: String, path: String): String
-    ensures r -> strLen(r) >= 0
+  ensures r -> strLen(r) >= 0
 = strConcat("COPY (", strConcat(selectSql, strConcat(") TO ", strConcat(sqlQuoteLiteral(path), " (FORMAT PARQUET, COMPRESSION ZSTD)"))))
 
 pub def readParquet(conn: Connection, path: String): Result QueryResult String =
-    query(conn, readParquetSql(path))
+  query(conn, readParquetSql(path))
 
 pub def readCsv(conn: Connection, path: String): Result QueryResult String =
-    query(conn, readCsvSql(path))
+  query(conn, readCsvSql(path))
 
 pub def writeParquet(conn: Connection, selectSql: String, path: String): Result Void String =
-    exec(conn, writeParquetSql(selectSql, path))
+  exec(conn, writeParquetSql(selectSql, path))
