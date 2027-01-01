@@ -136,10 +136,11 @@ def testSqlAndPrepared(): Result Void String = {
 
 def repeatStr(chunk: String, times: Int): String = {
   let b = bufNew();
-  let i = cellNew(0);
-  while (cellGet(i) < times) {
-    bufPushStr(b, chunk);
-    cellSet(i, cellGet(i) + 1)
+  for (i = 0) {
+    if (i < times) {
+      bufPushStr(b, chunk);
+      continue(i + 1)
+    } else ()
   };
   bufToString(b)
 }
