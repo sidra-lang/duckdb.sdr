@@ -284,27 +284,27 @@ pub def resColToFloatArray(res: QueryResult, col: Int): MutArray Float = {
     let copied = sys.ffi.withBytes(bulk * 8, (buf) -> {
       let rawCopied = i64ToInt(resColCopyF64Ptr(res, col, buf, intToI64(bulk)));
       let c = clampCopyCount(rawCopied, bulk);
-      let i = cellNew(0);
-      while (cellGet(i) < c)
-        invariant 0 <= cellGet(i) && cellGet(i) <= c
+      for (idx = 0)
+        invariant 0 <= idx && idx <= c
         invariant c <= n
         invariant arrayLen(arr) == n
       {
-        let idx = cellGet(i);
-        arraySet(arr, idx, ptrReadF64Le(buf, idx * 8));
-        cellSet(i, idx + 1)
+        if (idx < c) {
+          arraySet(arr, idx, ptrReadF64Le(buf, idx * 8));
+          continue(idx + 1)
+        } else ()
       };
       c
     });
     if (n > bulk && copied == bulk) {
-      let rem = cellNew(bulk);
-      while (cellGet(rem) < n)
-        invariant bulk <= cellGet(rem) && cellGet(rem) <= n
+      for (idx = bulk)
+        invariant bulk <= idx && idx <= n
         invariant arrayLen(arr) == n
       {
-        let idx = cellGet(rem);
-        arraySet(arr, idx, resGetFloat(res, col, intToI64(idx)));
-        cellSet(rem, idx + 1)
+        if (idx < n) {
+          arraySet(arr, idx, resGetFloat(res, col, intToI64(idx)));
+          continue(idx + 1)
+        } else ()
       }
     } else ()
   } else ();
@@ -320,27 +320,27 @@ pub def resColToInt64Array(res: QueryResult, col: Int): MutArray Int64 = {
     let copied = sys.ffi.withBytes(bulk * 8, (buf) -> {
       let rawCopied = i64ToInt(resColCopyI64Ptr(res, col, buf, intToI64(bulk)));
       let c = clampCopyCount(rawCopied, bulk);
-      let i = cellNew(0);
-      while (cellGet(i) < c)
-        invariant 0 <= cellGet(i) && cellGet(i) <= c
+      for (idx = 0)
+        invariant 0 <= idx && idx <= c
         invariant c <= n
         invariant arrayLen(arr) == n
       {
-        let idx = cellGet(i);
-        arraySet(arr, idx, ptrReadI64Le(buf, idx * 8));
-        cellSet(i, idx + 1)
+        if (idx < c) {
+          arraySet(arr, idx, ptrReadI64Le(buf, idx * 8));
+          continue(idx + 1)
+        } else ()
       };
       c
     });
     if (n > bulk && copied == bulk) {
-      let rem = cellNew(bulk);
-      while (cellGet(rem) < n)
-        invariant bulk <= cellGet(rem) && cellGet(rem) <= n
+      for (idx = bulk)
+        invariant bulk <= idx && idx <= n
         invariant arrayLen(arr) == n
       {
-        let idx = cellGet(rem);
-        arraySet(arr, idx, resGetInt64(res, col, intToI64(idx)));
-        cellSet(rem, idx + 1)
+        if (idx < n) {
+          arraySet(arr, idx, resGetInt64(res, col, intToI64(idx)));
+          continue(idx + 1)
+        } else ()
       }
     } else ()
   } else ();
@@ -351,14 +351,14 @@ pub def resColToStrArray(res: QueryResult, col: Int): MutArray String = {
   let rawN = resolveColRowCount(res);
   let n = if (rawN >= 0) rawN else 0;
   let arr = arrayNew(n, "");
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n
+  for (idx = 0)
+    invariant 0 <= idx && idx <= n
     invariant arrayLen(arr) == n
   {
-    let idx = cellGet(i);
-    arraySet(arr, idx, resGetStr(res, col, intToI64(idx)));
-    cellSet(i, idx + 1)
+    if (idx < n) {
+      arraySet(arr, idx, resGetStr(res, col, intToI64(idx)));
+      continue(idx + 1)
+    } else ()
   };
   arr
 }
@@ -405,20 +405,20 @@ verified def sqlQuoteLiteral(s: String): String
   let out = bufNew();
   bufPushByte(out, 39);
   let n = strLen(s);
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n
-    decreases n - cellGet(i)
+  for (idx = 0)
+    invariant 0 <= idx && idx <= n
+    decreases n - idx
   {
-    let idx = cellGet(i);
-    let b = strByteAt(s, idx);
-    if (b == 39) {
-      bufPushByte(out, 39);
-      bufPushByte(out, 39)
-    } else {
-      bufPushByte(out, b)
-    };
-    cellSet(i, idx + 1)
+    if (idx < n) {
+      let b = strByteAt(s, idx);
+      if (b == 39) {
+        bufPushByte(out, 39);
+        bufPushByte(out, 39)
+      } else {
+        bufPushByte(out, b)
+      };
+      continue(idx + 1)
+    } else ()
   };
   bufPushByte(out, 39);
   let res = bufToString(out);

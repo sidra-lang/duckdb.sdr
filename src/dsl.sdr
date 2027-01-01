@@ -97,20 +97,20 @@ verified def quoteWithByte(s: String, quoteByte: Int): String
   let out = bufNew();
   bufPushByte(out, quoteByte);
   let n = strLen(s);
-  let i = cellNew(0);
-  while (cellGet(i) < n)
-    invariant 0 <= cellGet(i) && cellGet(i) <= n
-    decreases n - cellGet(i)
+  for (idx = 0)
+    invariant 0 <= idx && idx <= n
+    decreases n - idx
   {
-    let idx = cellGet(i);
-    let b = strByteAt(s, idx);
-    if (b == quoteByte) {
-      bufPushByte(out, quoteByte);
-      bufPushByte(out, quoteByte)
-    } else {
-      bufPushByte(out, b)
-    };
-    cellSet(i, idx + 1)
+    if (idx < n) {
+      let b = strByteAt(s, idx);
+      if (b == quoteByte) {
+        bufPushByte(out, quoteByte);
+        bufPushByte(out, quoteByte)
+      } else {
+        bufPushByte(out, b)
+      };
+      continue(idx + 1)
+    } else ()
   };
   bufPushByte(out, quoteByte);
   let res = bufToString(out);
