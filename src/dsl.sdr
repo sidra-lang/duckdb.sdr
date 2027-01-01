@@ -20,327 +20,327 @@ pub def (|>)(x: a, f: a -> b): b = f(x)
 // ---- Expressions ----
 
 pub data Expr {
-    ECol(String),
-    EQualCol(String, String),
-    ELitInt(Int64),
-    ELitFloat(Float),
-    ELitStr(String),
-    ELitBool(Bool),
-    ELitNull,
-    EBin(String, Expr, Expr),
-    EUnary(String, Expr),
-    EPostfix(Expr, String),
-    EFn(String, List Expr),
-    ECountAll,
-    ECountDistinct(Expr),
-    EAlias(Expr, String),
-    ECast(Expr, String),
-    EBetween(Expr, Expr, Expr),
-    EIn(Expr, List Expr),
-    EOver(Expr, List String, List OrderItem),
-    ERaw(String),
+  ECol(String),
+  EQualCol(String, String),
+  ELitInt(Int64),
+  ELitFloat(Float),
+  ELitStr(String),
+  ELitBool(Bool),
+  ELitNull,
+  EBin(String, Expr, Expr),
+  EUnary(String, Expr),
+  EPostfix(Expr, String),
+  EFn(String, List Expr),
+  ECountAll,
+  ECountDistinct(Expr),
+  EAlias(Expr, String),
+  ECast(Expr, String),
+  EBetween(Expr, Expr, Expr),
+  EIn(Expr, List Expr),
+  EOver(Expr, List String, List OrderItem),
+  ERaw(String),
 }
 
 pub data OrderDir {
-    Asc,
-    Desc,
+  Asc,
+  Desc,
 }
 
 pub data OrderItem {
-    OrderItem(Expr, OrderDir),
+  OrderItem(Expr, OrderDir),
 }
 
 pub data JoinKind {
-    InnerJoin,
-    LeftJoin,
-    RightJoin,
-    FullJoin,
+  InnerJoin,
+  LeftJoin,
+  RightJoin,
+  FullJoin,
 }
 
 pub data Source {
-    SrcTable(String),
-    SrcParquet(String),
-    SrcCsv(String),
-    SrcSubquery(Query, String),
+  SrcTable(String),
+  SrcParquet(String),
+  SrcCsv(String),
+  SrcSubquery(Query, String),
 }
 
 pub data JoinClause {
-    JoinClause {
-        kind: JoinKind,
-        source: Source,
-        alias: Option String,
-        onExpr: Expr,
-    },
+  JoinClause {
+    kind: JoinKind,
+    source: Source,
+    alias: Option String,
+    onExpr: Expr,
+  },
 }
 
 pub data Query {
-    MkQuery {
-        source: Source,
-        sourceAlias: Option String,
-        joins: List JoinClause,
-        projections: List Expr,
-        isDistinct: Bool,
-        whereExpr: Option Expr,
-        groupCols: List String,
-        havingExpr: Option Expr,
-        orderItems: List OrderItem,
-        limitOpt: Option Int,
-        offsetOpt: Option Int,
-    },
+  MkQuery {
+    source: Source,
+    sourceAlias: Option String,
+    joins: List JoinClause,
+    projections: List Expr,
+    isDistinct: Bool,
+    whereExpr: Option Expr,
+    groupCols: List String,
+    havingExpr: Option Expr,
+    orderItems: List OrderItem,
+    limitOpt: Option Int,
+    offsetOpt: Option Int,
+  },
 }
 
 // ---- Escaping helpers ----
 
 verified def quoteWithByte(s: String, quoteByte: Int): String
-    ensures r -> strLen(r) >= 2
+  ensures r -> strLen(r) >= 2
 = {
-    let out = bufNew();
-    bufPushByte(out, quoteByte);
-    let n = strLen(s);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n
-        decreases n - cellGet(i)
-    {
-        let idx = cellGet(i);
-        let b = strByteAt(s, idx);
-        if (b == quoteByte) {
-            bufPushByte(out, quoteByte);
-            bufPushByte(out, quoteByte)
-        } else {
-            bufPushByte(out, b)
-        };
-        cellSet(i, idx + 1)
+  let out = bufNew();
+  bufPushByte(out, quoteByte);
+  let n = strLen(s);
+  let i = cellNew(0);
+  while (cellGet(i) < n)
+    invariant 0 <= cellGet(i) && cellGet(i) <= n
+    decreases n - cellGet(i)
+  {
+    let idx = cellGet(i);
+    let b = strByteAt(s, idx);
+    if (b == quoteByte) {
+      bufPushByte(out, quoteByte);
+      bufPushByte(out, quoteByte)
+    } else {
+      bufPushByte(out, b)
     };
-    bufPushByte(out, quoteByte);
-    let res = bufToString(out);
-    if (strLen(res) >= 2) res
-    else if (quoteByte == 34) "\"\""
-    else "''"
+    cellSet(i, idx + 1)
+  };
+  bufPushByte(out, quoteByte);
+  let res = bufToString(out);
+  if (strLen(res) >= 2) res
+  else if (quoteByte == 34) "\"\""
+  else "''"
 }
 
 verified def quoteIdent(name: String): String
-    ensures r -> strLen(r) >= 2
+  ensures r -> strLen(r) >= 2
 = quoteWithByte(name, 34)
 
 verified def quoteStr(s: String): String
-    ensures r -> strLen(r) >= 2
+  ensures r -> strLen(r) >= 2
 = quoteWithByte(s, 39)
 
 // ---- Expression constructors ----
 
 pub verified def col(name: String): Expr
-    ensures r -> match r { ECol(_) -> true, _ -> false }
+  ensures r -> match r { ECol(_) -> true, _ -> false }
 = ECol(name)
 
 pub verified def qcol(table: String, name: String): Expr
-    ensures r -> match r { EQualCol(_, _) -> true, _ -> false }
+  ensures r -> match r { EQualCol(_, _) -> true, _ -> false }
 = EQualCol(table, name)
 
 pub verified def litInt(n: Int): Expr
-    ensures r -> match r { ELitInt(v) -> v == intToI64(n), _ -> false }
+  ensures r -> match r { ELitInt(v) -> v == intToI64(n), _ -> false }
 = ELitInt(intToI64(n))
 
 pub verified def litInt64(n: Int64): Expr
-    ensures r -> match r { ELitInt(v) -> v == n, _ -> false }
+  ensures r -> match r { ELitInt(v) -> v == n, _ -> false }
 = ELitInt(n)
 
 pub verified def litFloat(x: Float): Expr
-    ensures r -> match r { ELitFloat(_) -> true, _ -> false }
+  ensures r -> match r { ELitFloat(_) -> true, _ -> false }
 = ELitFloat(x)
 
 pub verified def litStr(s: String): Expr
-    ensures r -> match r { ELitStr(_) -> true, _ -> false }
+  ensures r -> match r { ELitStr(_) -> true, _ -> false }
 = ELitStr(s)
 
 pub verified def litBool(b: Bool): Expr
-    ensures r -> match r { ELitBool(v) -> v == b, _ -> false }
+  ensures r -> match r { ELitBool(v) -> v == b, _ -> false }
 = ELitBool(b)
 
 pub verified def litNull(): Expr
-    ensures r -> match r { ELitNull -> true, _ -> false }
+  ensures r -> match r { ELitNull -> true, _ -> false }
 = ELitNull
 
 pub verified def rawExpr(sql: String): Expr
-    ensures r -> match r { ERaw(_) -> true, _ -> false }
+  ensures r -> match r { ERaw(_) -> true, _ -> false }
 = ERaw(sql)
 
 pub verified def eq_(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("=", a, b)
 
 pub verified def neq(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("<>", a, b)
 
 pub verified def lt(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("<", a, b)
 
 pub verified def lte(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("<=", a, b)
 
 pub verified def gt(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin(">", a, b)
 
 pub verified def gte(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin(">=", a, b)
 
 pub verified def and_(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("AND", a, b)
 
 pub verified def or_(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("OR", a, b)
 
 pub verified def not_(a: Expr): Expr
-    ensures r -> match r { EUnary(_, _) -> true, _ -> false }
+  ensures r -> match r { EUnary(_, _) -> true, _ -> false }
 = EUnary("NOT", a)
 
 pub verified def isNull(a: Expr): Expr
-    ensures r -> match r { EPostfix(_, _) -> true, _ -> false }
+  ensures r -> match r { EPostfix(_, _) -> true, _ -> false }
 = EPostfix(a, "IS NULL")
 
 pub verified def isNotNull(a: Expr): Expr
-    ensures r -> match r { EPostfix(_, _) -> true, _ -> false }
+  ensures r -> match r { EPostfix(_, _) -> true, _ -> false }
 = EPostfix(a, "IS NOT NULL")
 
 pub verified def like(a: Expr, pattern: String): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("LIKE", a, ELitStr(pattern))
 
 pub verified def between(x: Expr, lo: Expr, hi: Expr): Expr
-    ensures r -> match r { EBetween(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBetween(_, _, _) -> true, _ -> false }
 = EBetween(x, lo, hi)
 
 verified def mapStrLits(xs: List String): List Expr = match xs {
-    Nil -> Nil,
-    Cons(h, t) -> Cons(ELitStr(h), mapStrLits(t)),
+  Nil -> Nil,
+  Cons(h, t) -> Cons(ELitStr(h), mapStrLits(t)),
 }
 
 verified def mapIntLits(xs: List Int64): List Expr = match xs {
-    Nil -> Nil,
-    Cons(h, t) -> Cons(ELitInt(h), mapIntLits(t)),
+  Nil -> Nil,
+  Cons(h, t) -> Cons(ELitInt(h), mapIntLits(t)),
 }
 
 pub verified def inStrs(x: Expr, vals: List String): Expr
-    ensures r -> match r { EIn(_, _) -> true, _ -> false }
+  ensures r -> match r { EIn(_, _) -> true, _ -> false }
 = EIn(x, mapStrLits(vals))
 
 pub verified def inInt64s(x: Expr, vals: List Int64): Expr
-    ensures r -> match r { EIn(_, _) -> true, _ -> false }
+  ensures r -> match r { EIn(_, _) -> true, _ -> false }
 = EIn(x, mapIntLits(vals))
 
 pub verified def add(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("+", a, b)
 
 pub verified def sub(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("-", a, b)
 
 pub verified def mul(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("*", a, b)
 
 pub verified def div(a: Expr, b: Expr): Expr
-    ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EBin(_, _, _) -> true, _ -> false }
 = EBin("/", a, b)
 
 pub verified def neg(a: Expr): Expr
-    ensures r -> match r { EUnary(_, _) -> true, _ -> false }
+  ensures r -> match r { EUnary(_, _) -> true, _ -> false }
 = EUnary("-", a)
 
 pub verified def asCol(e: Expr, alias: String): Expr
-    ensures r -> match r { EAlias(_, _) -> true, _ -> false }
+  ensures r -> match r { EAlias(_, _) -> true, _ -> false }
 = EAlias(e, alias)
 
 pub verified def fnCall(name: String, args: List Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn(name, args)
 
 pub verified def sum(e: Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn("SUM", [e])
 
 pub verified def avg(e: Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn("AVG", [e])
 
 pub verified def min_(e: Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn("MIN", [e])
 
 pub verified def max_(e: Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn("MAX", [e])
 
 pub verified def stddev(e: Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn("STDDEV_SAMP", [e])
 
 pub verified def median(e: Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn("MEDIAN", [e])
 
 pub verified def countAll(): Expr
-    ensures r -> match r { ECountAll -> true, _ -> false }
+  ensures r -> match r { ECountAll -> true, _ -> false }
 = ECountAll
 
 pub verified def countCol(e: Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn("COUNT", [e])
 
 pub verified def countDistinct(e: Expr): Expr
-    ensures r -> match r { ECountDistinct(_) -> true, _ -> false }
+  ensures r -> match r { ECountDistinct(_) -> true, _ -> false }
 = ECountDistinct(e)
 
 pub verified def coalesce(a: Expr, b: Expr): Expr
-    ensures r -> match r { EFn(_, _) -> true, _ -> false }
+  ensures r -> match r { EFn(_, _) -> true, _ -> false }
 = EFn("COALESCE", [a, b])
 
 pub verified def castFloat(e: Expr): Expr
-    ensures r -> match r { ECast(_, _) -> true, _ -> false }
+  ensures r -> match r { ECast(_, _) -> true, _ -> false }
 = ECast(e, "DOUBLE")
 
 pub verified def castInt64(e: Expr): Expr
-    ensures r -> match r { ECast(_, _) -> true, _ -> false }
+  ensures r -> match r { ECast(_, _) -> true, _ -> false }
 = ECast(e, "BIGINT")
 
 pub verified def castStr(e: Expr): Expr
-    ensures r -> match r { ECast(_, _) -> true, _ -> false }
+  ensures r -> match r { ECast(_, _) -> true, _ -> false }
 = ECast(e, "VARCHAR")
 
 pub verified def overPartition(e: Expr, partitionCols: List String, orders: List OrderItem): Expr
-    ensures r -> match r { EOver(_, _, _) -> true, _ -> false }
+  ensures r -> match r { EOver(_, _, _) -> true, _ -> false }
 = EOver(e, partitionCols, orders)
 
 pub verified def asc(e: Expr): OrderItem
-    ensures r -> match r { OrderItem(_, Asc) -> true, _ -> false }
+  ensures r -> match r { OrderItem(_, Asc) -> true, _ -> false }
 = OrderItem(e, Asc)
 
 pub verified def desc(e: Expr): OrderItem
-    ensures r -> match r { OrderItem(_, Desc) -> true, _ -> false }
+  ensures r -> match r { OrderItem(_, Desc) -> true, _ -> false }
 = OrderItem(e, Desc)
 
 // ---- Query constructors & pipeline combinators ----
 
 verified def emptyQuery(src: Source): Query = MkQuery {
-    source: src,
-    sourceAlias: None,
-    joins: Nil,
-    projections: Nil,
-    isDistinct: false,
-    whereExpr: None,
-    groupCols: Nil,
-    havingExpr: None,
-    orderItems: Nil,
-    limitOpt: None,
-    offsetOpt: None,
+  source: src,
+  sourceAlias: None,
+  joins: Nil,
+  projections: Nil,
+  isDistinct: false,
+  whereExpr: None,
+  groupCols: Nil,
+  havingExpr: None,
+  orderItems: Nil,
+  limitOpt: None,
+  offsetOpt: None,
 }
 
 pub verified def fromTable(name: String): Query = emptyQuery(SrcTable(name))
@@ -352,317 +352,317 @@ pub verified def fromCsv(path: String): Query = emptyQuery(SrcCsv(path))
 pub verified def fromSubquery(sub: Query, alias: String): Query = emptyQuery(SrcSubquery(sub, alias))
 
 pub verified def asTable(alias: String): Query -> Query = (q: Query) ->
-    MkQuery {
-        source: q.source,
-        sourceAlias: Some(alias),
-        joins: q.joins,
-        projections: q.projections,
-        isDistinct: q.isDistinct,
-        whereExpr: q.whereExpr,
-        groupCols: q.groupCols,
-        havingExpr: q.havingExpr,
-        orderItems: q.orderItems,
-        limitOpt: q.limitOpt,
-        offsetOpt: q.offsetOpt,
-    }
+  MkQuery {
+    source: q.source,
+    sourceAlias: Some(alias),
+    joins: q.joins,
+    projections: q.projections,
+    isDistinct: q.isDistinct,
+    whereExpr: q.whereExpr,
+    groupCols: q.groupCols,
+    havingExpr: q.havingExpr,
+    orderItems: q.orderItems,
+    limitOpt: q.limitOpt,
+    offsetOpt: q.offsetOpt,
+  }
 
 pub verified def select(exprs: List Expr): Query -> Query = (q: Query) ->
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: q.joins,
-        projections: exprs,
-        isDistinct: q.isDistinct,
-        whereExpr: q.whereExpr,
-        groupCols: q.groupCols,
-        havingExpr: q.havingExpr,
-        orderItems: q.orderItems,
-        limitOpt: q.limitOpt,
-        offsetOpt: q.offsetOpt,
-    }
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: q.joins,
+    projections: exprs,
+    isDistinct: q.isDistinct,
+    whereExpr: q.whereExpr,
+    groupCols: q.groupCols,
+    havingExpr: q.havingExpr,
+    orderItems: q.orderItems,
+    limitOpt: q.limitOpt,
+    offsetOpt: q.offsetOpt,
+  }
 
 verified def mapColNames(names: List String): List Expr = match names {
-    Nil -> Nil,
-    Cons(h, t) -> Cons(ECol(h), mapColNames(t)),
+  Nil -> Nil,
+  Cons(h, t) -> Cons(ECol(h), mapColNames(t)),
 }
 
 pub verified def selectCols(names: List String): Query -> Query = (q: Query) ->
-    select(mapColNames(names))(q)
+  select(mapColNames(names))(q)
 
 pub verified def distinct(): Query -> Query = (q: Query) ->
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: q.joins,
-        projections: q.projections,
-        isDistinct: true,
-        whereExpr: q.whereExpr,
-        groupCols: q.groupCols,
-        havingExpr: q.havingExpr,
-        orderItems: q.orderItems,
-        limitOpt: q.limitOpt,
-        offsetOpt: q.offsetOpt,
-    }
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: q.joins,
+    projections: q.projections,
+    isDistinct: true,
+    whereExpr: q.whereExpr,
+    groupCols: q.groupCols,
+    havingExpr: q.havingExpr,
+    orderItems: q.orderItems,
+    limitOpt: q.limitOpt,
+    offsetOpt: q.offsetOpt,
+  }
 
 // Multiple `filter` calls combine with AND.
 pub verified def filter(pred: Expr): Query -> Query = (q: Query) -> {
-    let nextWhere = match q.whereExpr {
-        None -> Some(pred),
-        Some(prev) -> Some(and_(prev, pred)),
-    };
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: q.joins,
-        projections: q.projections,
-        isDistinct: q.isDistinct,
-        whereExpr: nextWhere,
-        groupCols: q.groupCols,
-        havingExpr: q.havingExpr,
-        orderItems: q.orderItems,
-        limitOpt: q.limitOpt,
-        offsetOpt: q.offsetOpt,
-    }
+  let nextWhere = match q.whereExpr {
+    None -> Some(pred),
+    Some(prev) -> Some(and_(prev, pred)),
+  };
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: q.joins,
+    projections: q.projections,
+    isDistinct: q.isDistinct,
+    whereExpr: nextWhere,
+    groupCols: q.groupCols,
+    havingExpr: q.havingExpr,
+    orderItems: q.orderItems,
+    limitOpt: q.limitOpt,
+    offsetOpt: q.offsetOpt,
+  }
 }
 
 pub verified def groupBy(cols: List String): Query -> Query = (q: Query) ->
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: q.joins,
-        projections: q.projections,
-        isDistinct: q.isDistinct,
-        whereExpr: q.whereExpr,
-        groupCols: listAppend(q.groupCols, cols),
-        havingExpr: q.havingExpr,
-        orderItems: q.orderItems,
-        limitOpt: q.limitOpt,
-        offsetOpt: q.offsetOpt,
-    }
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: q.joins,
+    projections: q.projections,
+    isDistinct: q.isDistinct,
+    whereExpr: q.whereExpr,
+    groupCols: listAppend(q.groupCols, cols),
+    havingExpr: q.havingExpr,
+    orderItems: q.orderItems,
+    limitOpt: q.limitOpt,
+    offsetOpt: q.offsetOpt,
+  }
 
 pub verified def having(pred: Expr): Query -> Query = (q: Query) -> {
-    let nextHaving = match q.havingExpr {
-        None -> Some(pred),
-        Some(prev) -> Some(and_(prev, pred)),
-    };
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: q.joins,
-        projections: q.projections,
-        isDistinct: q.isDistinct,
-        whereExpr: q.whereExpr,
-        groupCols: q.groupCols,
-        havingExpr: nextHaving,
-        orderItems: q.orderItems,
-        limitOpt: q.limitOpt,
-        offsetOpt: q.offsetOpt,
-    }
+  let nextHaving = match q.havingExpr {
+    None -> Some(pred),
+    Some(prev) -> Some(and_(prev, pred)),
+  };
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: q.joins,
+    projections: q.projections,
+    isDistinct: q.isDistinct,
+    whereExpr: q.whereExpr,
+    groupCols: q.groupCols,
+    havingExpr: nextHaving,
+    orderItems: q.orderItems,
+    limitOpt: q.limitOpt,
+    offsetOpt: q.offsetOpt,
+  }
 }
 
 pub verified def orderBy(items: List OrderItem): Query -> Query = (q: Query) ->
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: q.joins,
-        projections: q.projections,
-        isDistinct: q.isDistinct,
-        whereExpr: q.whereExpr,
-        groupCols: q.groupCols,
-        havingExpr: q.havingExpr,
-        orderItems: listAppend(q.orderItems, items),
-        limitOpt: q.limitOpt,
-        offsetOpt: q.offsetOpt,
-    }
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: q.joins,
+    projections: q.projections,
+    isDistinct: q.isDistinct,
+    whereExpr: q.whereExpr,
+    groupCols: q.groupCols,
+    havingExpr: q.havingExpr,
+    orderItems: listAppend(q.orderItems, items),
+    limitOpt: q.limitOpt,
+    offsetOpt: q.offsetOpt,
+  }
 
 pub verified def orderByAsc(colName: String): Query -> Query = orderBy([OrderItem(ECol(colName), Asc)])
 pub verified def orderByDesc(colName: String): Query -> Query = orderBy([OrderItem(ECol(colName), Desc)])
 
 pub verified def limit(n: Int): Query -> Query = (q: Query) ->
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: q.joins,
-        projections: q.projections,
-        isDistinct: q.isDistinct,
-        whereExpr: q.whereExpr,
-        groupCols: q.groupCols,
-        havingExpr: q.havingExpr,
-        orderItems: q.orderItems,
-        limitOpt: Some(n),
-        offsetOpt: q.offsetOpt,
-    }
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: q.joins,
+    projections: q.projections,
+    isDistinct: q.isDistinct,
+    whereExpr: q.whereExpr,
+    groupCols: q.groupCols,
+    havingExpr: q.havingExpr,
+    orderItems: q.orderItems,
+    limitOpt: Some(n),
+    offsetOpt: q.offsetOpt,
+  }
 
 pub verified def offset(n: Int): Query -> Query = (q: Query) ->
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: q.joins,
-        projections: q.projections,
-        isDistinct: q.isDistinct,
-        whereExpr: q.whereExpr,
-        groupCols: q.groupCols,
-        havingExpr: q.havingExpr,
-        orderItems: q.orderItems,
-        limitOpt: q.limitOpt,
-        offsetOpt: Some(n),
-    }
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: q.joins,
+    projections: q.projections,
+    isDistinct: q.isDistinct,
+    whereExpr: q.whereExpr,
+    groupCols: q.groupCols,
+    havingExpr: q.havingExpr,
+    orderItems: q.orderItems,
+    limitOpt: q.limitOpt,
+    offsetOpt: Some(n),
+  }
 
 verified def addJoin(kind: JoinKind, src: Source, alias: Option String, onExpr: Expr): Query -> Query = (q: Query) ->
-    MkQuery {
-        source: q.source,
-        sourceAlias: q.sourceAlias,
-        joins: listAppend(q.joins, [JoinClause { kind: kind, source: src, alias: alias, onExpr: onExpr }]),
-        projections: q.projections,
-        isDistinct: q.isDistinct,
-        whereExpr: q.whereExpr,
-        groupCols: q.groupCols,
-        havingExpr: q.havingExpr,
-        orderItems: q.orderItems,
-        limitOpt: q.limitOpt,
-        offsetOpt: q.offsetOpt,
-    }
+  MkQuery {
+    source: q.source,
+    sourceAlias: q.sourceAlias,
+    joins: listAppend(q.joins, [JoinClause { kind: kind, source: src, alias: alias, onExpr: onExpr }]),
+    projections: q.projections,
+    isDistinct: q.isDistinct,
+    whereExpr: q.whereExpr,
+    groupCols: q.groupCols,
+    havingExpr: q.havingExpr,
+    orderItems: q.orderItems,
+    limitOpt: q.limitOpt,
+    offsetOpt: q.offsetOpt,
+  }
 
 pub verified def joinInner(table: String, onExpr: Expr): Query -> Query =
-    addJoin(InnerJoin, SrcTable(table), None, onExpr)
+  addJoin(InnerJoin, SrcTable(table), None, onExpr)
 
 pub verified def joinLeft(table: String, onExpr: Expr): Query -> Query =
-    addJoin(LeftJoin, SrcTable(table), None, onExpr)
+  addJoin(LeftJoin, SrcTable(table), None, onExpr)
 
 pub verified def joinParquetLeft(path: String, alias: String, onExpr: Expr): Query -> Query =
-    addJoin(LeftJoin, SrcParquet(path), Some(alias), onExpr)
+  addJoin(LeftJoin, SrcParquet(path), Some(alias), onExpr)
 
 // ---- SQL Rendering ----
 
 verified def renderExprList(xs: List Expr, sep: String): String = match xs {
-    Nil -> "",
-    Cons(h, Nil) -> renderExpr(h),
-    Cons(h, t) -> renderExpr(h) + sep + renderExprList(t, sep),
+  Nil -> "",
+  Cons(h, Nil) -> renderExpr(h),
+  Cons(h, t) -> renderExpr(h) + sep + renderExprList(t, sep),
 }
 
 verified def renderIdentList(xs: List String, sep: String): String = match xs {
-    Nil -> "",
-    Cons(h, Nil) -> quoteIdent(h),
-    Cons(h, t) -> quoteIdent(h) + sep + renderIdentList(t, sep),
+  Nil -> "",
+  Cons(h, Nil) -> quoteIdent(h),
+  Cons(h, t) -> quoteIdent(h) + sep + renderIdentList(t, sep),
 }
 
 verified def renderOrderItem(item: OrderItem): String = match item {
-    OrderItem(e, Asc) -> renderExpr(e) + " ASC",
-    OrderItem(e, Desc) -> renderExpr(e) + " DESC",
+  OrderItem(e, Asc) -> renderExpr(e) + " ASC",
+  OrderItem(e, Desc) -> renderExpr(e) + " DESC",
 }
 
 verified def renderOrderList(xs: List OrderItem): String = match xs {
-    Nil -> "",
-    Cons(h, Nil) -> renderOrderItem(h),
-    Cons(h, t) -> renderOrderItem(h) + ", " + renderOrderList(t),
+  Nil -> "",
+  Cons(h, Nil) -> renderOrderItem(h),
+  Cons(h, t) -> renderOrderItem(h) + ", " + renderOrderList(t),
 }
 
 pub verified def renderExpr(e: Expr): String = match e {
-    ECol(name) -> quoteIdent(name),
-    EQualCol(tbl, name) -> quoteIdent(tbl) + "." + quoteIdent(name),
-    ELitInt(n) -> i64ToStr(n),
-    ELitFloat(x) -> floatToStr(x),
-    ELitStr(s) -> quoteStr(s),
-    ELitBool(b) -> if (b) "TRUE" else "FALSE",
-    ELitNull -> "NULL",
-    EBin(op, a, b) -> "(" + renderExpr(a) + " " + op + " " + renderExpr(b) + ")",
-    EUnary(op, a) -> "(" + op + " " + renderExpr(a) + ")",
-    EPostfix(a, suf) -> "(" + renderExpr(a) + " " + suf + ")",
-    EFn(name, args) -> name + "(" + renderExprList(args, ", ") + ")",
-    ECountAll -> "COUNT(*)",
-    ECountDistinct(x) -> "COUNT(DISTINCT " + renderExpr(x) + ")",
-    EAlias(inner, alias) -> renderExpr(inner) + " AS " + quoteIdent(alias),
-    ECast(inner, ty) -> "CAST(" + renderExpr(inner) + " AS " + ty + ")",
-    EBetween(x, lo, hi) -> "(" + renderExpr(x) + " BETWEEN " + renderExpr(lo) + " AND " + renderExpr(hi) + ")",
-    EIn(x, vals) -> "(" + renderExpr(x) + " IN (" + renderExprList(vals, ", ") + "))",
-    EOver(inner, parts, orders) -> {
-        let pSql = match parts {
-            Nil -> "",
-            _ -> "PARTITION BY " + renderIdentList(parts, ", "),
-        };
-        let oSql = match orders {
-            Nil -> "",
-            _ -> (if (strLen(pSql) > 0) " " else "") + "ORDER BY " + renderOrderList(orders),
-        };
-        renderExpr(inner) + " OVER (" + pSql + oSql + ")"
-    },
-    ERaw(s) -> s,
+  ECol(name) -> quoteIdent(name),
+  EQualCol(tbl, name) -> quoteIdent(tbl) + "." + quoteIdent(name),
+  ELitInt(n) -> i64ToStr(n),
+  ELitFloat(x) -> floatToStr(x),
+  ELitStr(s) -> quoteStr(s),
+  ELitBool(b) -> if (b) "TRUE" else "FALSE",
+  ELitNull -> "NULL",
+  EBin(op, a, b) -> "(" + renderExpr(a) + " " + op + " " + renderExpr(b) + ")",
+  EUnary(op, a) -> "(" + op + " " + renderExpr(a) + ")",
+  EPostfix(a, suf) -> "(" + renderExpr(a) + " " + suf + ")",
+  EFn(name, args) -> name + "(" + renderExprList(args, ", ") + ")",
+  ECountAll -> "COUNT(*)",
+  ECountDistinct(x) -> "COUNT(DISTINCT " + renderExpr(x) + ")",
+  EAlias(inner, alias) -> renderExpr(inner) + " AS " + quoteIdent(alias),
+  ECast(inner, ty) -> "CAST(" + renderExpr(inner) + " AS " + ty + ")",
+  EBetween(x, lo, hi) -> "(" + renderExpr(x) + " BETWEEN " + renderExpr(lo) + " AND " + renderExpr(hi) + ")",
+  EIn(x, vals) -> "(" + renderExpr(x) + " IN (" + renderExprList(vals, ", ") + "))",
+  EOver(inner, parts, orders) -> {
+    let pSql = match parts {
+      Nil -> "",
+      _ -> "PARTITION BY " + renderIdentList(parts, ", "),
+    };
+    let oSql = match orders {
+      Nil -> "",
+      _ -> (if (strLen(pSql) > 0) " " else "") + "ORDER BY " + renderOrderList(orders),
+    };
+    renderExpr(inner) + " OVER (" + pSql + oSql + ")"
+  },
+  ERaw(s) -> s,
 }
 
 verified def renderSource(src: Source): String = match src {
-    SrcTable(name) -> quoteIdent(name),
-    SrcParquet(path) -> "read_parquet(" + quoteStr(path) + ")",
-    SrcCsv(path) -> "read_csv_auto(" + quoteStr(path) + ")",
-    SrcSubquery(sub, alias) -> "(" + toSql(sub) + ") AS " + quoteIdent(alias),
+  SrcTable(name) -> quoteIdent(name),
+  SrcParquet(path) -> "read_parquet(" + quoteStr(path) + ")",
+  SrcCsv(path) -> "read_csv_auto(" + quoteStr(path) + ")",
+  SrcSubquery(sub, alias) -> "(" + toSql(sub) + ") AS " + quoteIdent(alias),
 }
 
 verified def renderJoinKind(k: JoinKind): String
-    ensures r -> strLen(r) > 0
+  ensures r -> strLen(r) > 0
 = match k {
-    InnerJoin -> " INNER JOIN ",
-    LeftJoin -> " LEFT JOIN ",
-    RightJoin -> " RIGHT JOIN ",
-    FullJoin -> " FULL JOIN ",
+  InnerJoin -> " INNER JOIN ",
+  LeftJoin -> " LEFT JOIN ",
+  RightJoin -> " RIGHT JOIN ",
+  FullJoin -> " FULL JOIN ",
 }
 
 verified def renderJoins(js: List JoinClause): String = match js {
-    Nil -> "",
-    Cons(j, rest) -> {
-        let aliasSql = match j.alias {
-            Some(a) -> " AS " + quoteIdent(a),
-            None -> "",
-        };
-        renderJoinKind(j.kind) + renderSource(j.source) + aliasSql + " ON " + renderExpr(j.onExpr) + renderJoins(rest)
-    },
+  Nil -> "",
+  Cons(j, rest) -> {
+    let aliasSql = match j.alias {
+      Some(a) -> " AS " + quoteIdent(a),
+      None -> "",
+    };
+    renderJoinKind(j.kind) + renderSource(j.source) + aliasSql + " ON " + renderExpr(j.onExpr) + renderJoins(rest)
+  },
 }
 
 pub verified def toSql(q: Query): String
-    ensures r -> strLen(r) > 0
+  ensures r -> strLen(r) > 0
 = {
-    let out = bufNew();
-    bufPushStr(out, "SELECT ");
-    if (q.isDistinct) bufPushStr(out, "DISTINCT ") else ();
-    match q.projections {
-        Nil -> bufPushStr(out, "*"),
-        _ -> bufPushStr(out, renderExprList(q.projections, ", ")),
-    };
-    bufPushStr(out, " FROM ");
-    bufPushStr(out, renderSource(q.source));
-    match q.sourceAlias {
-        Some(a) -> { bufPushStr(out, " AS "); bufPushStr(out, quoteIdent(a)) },
-        None -> (),
-    };
-    bufPushStr(out, renderJoins(q.joins));
-    match q.whereExpr {
-        Some(w) -> { bufPushStr(out, " WHERE "); bufPushStr(out, renderExpr(w)) },
-        None -> (),
-    };
-    match q.groupCols {
-        Nil -> (),
-        _ -> { bufPushStr(out, " GROUP BY "); bufPushStr(out, renderIdentList(q.groupCols, ", ")) },
-    };
-    match q.havingExpr {
-        Some(h) -> { bufPushStr(out, " HAVING "); bufPushStr(out, renderExpr(h)) },
-        None -> (),
-    };
-    match q.orderItems {
-        Nil -> (),
-        _ -> { bufPushStr(out, " ORDER BY "); bufPushStr(out, renderOrderList(q.orderItems)) },
-    };
-    match q.limitOpt {
-        Some(lim) -> { bufPushStr(out, " LIMIT "); bufPushStr(out, intToStr(lim)) },
-        None -> (),
-    };
-    match q.offsetOpt {
-        Some(off) -> { bufPushStr(out, " OFFSET "); bufPushStr(out, intToStr(off)) },
-        None -> (),
-    };
-    let res = bufToString(out);
-    if (strLen(res) > 0) res else "SELECT *"
+  let out = bufNew();
+  bufPushStr(out, "SELECT ");
+  if (q.isDistinct) bufPushStr(out, "DISTINCT ") else ();
+  match q.projections {
+    Nil -> bufPushStr(out, "*"),
+    _ -> bufPushStr(out, renderExprList(q.projections, ", ")),
+  };
+  bufPushStr(out, " FROM ");
+  bufPushStr(out, renderSource(q.source));
+  match q.sourceAlias {
+    Some(a) -> { bufPushStr(out, " AS "); bufPushStr(out, quoteIdent(a)) },
+    None -> (),
+  };
+  bufPushStr(out, renderJoins(q.joins));
+  match q.whereExpr {
+    Some(w) -> { bufPushStr(out, " WHERE "); bufPushStr(out, renderExpr(w)) },
+    None -> (),
+  };
+  match q.groupCols {
+    Nil -> (),
+    _ -> { bufPushStr(out, " GROUP BY "); bufPushStr(out, renderIdentList(q.groupCols, ", ")) },
+  };
+  match q.havingExpr {
+    Some(h) -> { bufPushStr(out, " HAVING "); bufPushStr(out, renderExpr(h)) },
+    None -> (),
+  };
+  match q.orderItems {
+    Nil -> (),
+    _ -> { bufPushStr(out, " ORDER BY "); bufPushStr(out, renderOrderList(q.orderItems)) },
+  };
+  match q.limitOpt {
+    Some(lim) -> { bufPushStr(out, " LIMIT "); bufPushStr(out, intToStr(lim)) },
+    None -> (),
+  };
+  match q.offsetOpt {
+    Some(off) -> { bufPushStr(out, " OFFSET "); bufPushStr(out, intToStr(off)) },
+    None -> (),
+  };
+  let res = bufToString(out);
+  if (strLen(res) > 0) res else "SELECT *"
 }
 
 pub def runQuery(conn: Connection, q: Query): Result QueryResult String =
-    query(conn, toSql(q))
+  query(conn, toSql(q))
 
 pub def writeQueryParquet(conn: Connection, q: Query, path: String): Result Void String =
-    writeParquet(conn, toSql(q), path)
+  writeParquet(conn, toSql(q), path)
